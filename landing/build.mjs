@@ -127,6 +127,9 @@ function page(lang, t, root = false) {
         pkg.type +
         '</em>' +
         icon('DownloadSimple') +
+        (pkg.type === 'ZIP'
+          ? '<span class="package-detail" data-t="portable">' + t.portable + '</span>'
+          : '') +
         '</a>',
     )
     .join('')

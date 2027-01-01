@@ -379,7 +379,7 @@ main > section.hero > .wrap:not(.grid) {
   inset-inline-start: 0;
   max-width: calc(100vw - 36px);
   color: var(--ink);
-  max-height: min(330px, 65svh);
+  max-height: min(412px, 65svh);
 }
 #packages.above {
   top: auto;
@@ -398,7 +398,7 @@ main > section.hero > .wrap:not(.grid) {
   min-height: 46px;
   font-size: 15px;
 }
-#packages .ic:last-child {
+#packages .ic:last-of-type {
   color: var(--accent);
 }
 .picker:focus-visible,
@@ -1228,8 +1228,19 @@ footer.closing {
 #all-downloads em {
   color: #83c7ff;
 }
-#all-downloads .ic:last-child {
+#all-downloads .ic:last-of-type {
   color: #69baff;
+}
+:is(#all-downloads, #packages) a:has(.package-detail) {
+  row-gap: 4px;
+}
+:is(#all-downloads, #packages) a .package-detail {
+  grid-area: 2 / 2 / 3 / -1;
+  font-size: 0.76em;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: normal;
 }
 @media (max-width: 1023px) {
   html[data-type='software'] {
@@ -1440,6 +1451,7 @@ footer.closing {
     font-size: 13px;
   }
   #packages {
+    inset-inline: auto;
     left: 50%;
     translate: -50% 0;
   }
@@ -1536,6 +1548,9 @@ footer.closing {
   }
   :is(#all-downloads, #packages) a small {
     grid-area: 2/2;
+  }
+  :is(#all-downloads, #packages) a .package-detail {
+    grid-row: 3;
   }
 }
 @media (max-width: 359px) {

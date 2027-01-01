@@ -1,10 +1,11 @@
-export const version = '0.1.8'
+export const version = '0.1.9'
 export const repository = 'https://github.com/itskabanov/tinyvoice'
 export const release = repository + '/releases/tag/v' + version
 export function packagesFor(version) {
   return [
     ['macOS', 'AppleLogo', 'Apple Silicon', 'DMG', 'TinyVoice_' + version + '_aarch64.dmg'],
     ['Windows', 'WindowsLogo', 'x64', 'EXE', 'TinyVoice_' + version + '_x64-setup.exe'],
+    ['Windows', 'WindowsLogo', 'x64', 'ZIP', 'TinyVoice_' + version + '_x64-portable.zip'],
     ['Linux', 'LinuxLogo', 'x64', 'AppImage', 'TinyVoice_' + version + '_amd64.AppImage'],
     ['Linux', 'LinuxLogo', 'x64', 'DEB', 'TinyVoice_' + version + '_amd64.deb'],
     ['Linux', 'LinuxLogo', 'x64', 'RPM', 'TinyVoice-' + version + '-1.x86_64.rpm'],
@@ -32,6 +33,6 @@ export function platform(browser, hints = {}) {
   if ((arch && !/x86|amd64/i.test(arch)) || /arm|aarch|i[3-6]86|riscv|ppc64/i.test(description))
     return null
   if (/Windows|Win32|Win64/i.test(description)) return installers[1]
-  if (/Linux/i.test(description)) return installers[2]
+  if (/Linux/i.test(description)) return installers.find((pkg) => pkg.type === 'AppImage')
   return null
 }

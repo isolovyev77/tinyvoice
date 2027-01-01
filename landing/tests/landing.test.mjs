@@ -90,7 +90,19 @@ test('Accepts only stable uploaded installers from this repository', () => {
     null,
   )
   release.assets.pop()
-  assert.equal(parseRelease(release).packages.length, 4)
+  assert.equal(parseRelease(release).packages.length, 5)
+})
+
+test('Offers a separate portable package alongside the Windows installer', () => {
+  const portable = installers.find((pkg) => pkg.type === 'ZIP')
+  assert.equal(portable.system, 'Windows')
+  assert.match(portable.href, /_x64-portable\.zip$/)
+  for (const [lang, t] of Object.entries(translations)) {
+    const html = readFileSync('dist/' + lang + '/index.html', 'utf8')
+    assert.equal(html.split(portable.href).length - 1, 2)
+    assert.ok(t.portable && html.includes(t.portable))
+    assert.match(t.a5, /EXE.*ZIP.*TinyVoice\.exe/)
+  }
 })
 
 const text = (path) => readFileSync('dist/' + path, 'utf8')
