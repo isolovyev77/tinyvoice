@@ -111,7 +111,8 @@ export function Meter({
   useLayoutEffect(() => {
     if (active) last.current = state
   }, [active, state])
-  const { text, seconds } = active ? state : last.current
+  const { text, seconds, holding } = active ? state : last.current
+  const minimal = inline && holding
   const language = state.lang || last.current.lang
   const languageLabel = useMemo(
     () => language && languageName(language, locale),
@@ -136,27 +137,27 @@ export function Meter({
   }, [text, size, status])
   const controls = (
     <>
-      <button
+      {!minimal && <button
         className="icon"
         aria-label={t.cancel}
         tabIndex={demo ? -1 : 0}
         onClick={() => !demo && native.toggle(true)}
       >
         <XIcon weight="bold" />
-      </button>
+      </button>}
       <Levels motion={motion} compact={compact} />
       {inline && (
         <div className="inline-caption" dir="auto" ref={caption}>
           {text || status}
         </div>
       )}
-      {!compact && <time>{duration(seconds)}</time>}
-      {language && (
+      {size !== 'small' && <time>{duration(seconds)}</time>}
+      {!inline && language && (
         <span className="flag bar-flag" role="img" title={languageLabel} aria-label={languageLabel}>
           {languageFlag(language)}
         </span>
       )}
-      <button
+      {!minimal && <button
         className={'icon state-icon' + (listening ? '' : ' processing')}
         aria-label={listening ? t.stop : status}
         disabled={!listening}
@@ -165,13 +166,14 @@ export function Meter({
       >
         <StopIcon className="stop" weight="fill" />
         <WaveMark />
-      </button>
+      </button>}
     </>
   )
   return (
     <div
       role="status"
       aria-label={status || undefined}
+      data-holding={minimal || undefined}
       data-phase={state.phase}
       data-result={Boolean(!active && state.message)}
       data-copied={!active && state.message === 'copied'}
@@ -207,7 +209,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 type Point = { x: number; y: number }
 const center = { x: 0.5, y: 0.92 }
 
-function Demo({ size, t, locale }: { size: BarSize; t: Strings; locale: string }) {
+function Demo({ size, t, locale, holding }: { holding: boolean; size: BarSize; t: Strings; locale: string }) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -231,6 +233,7 @@ function Demo({ size, t, locale }: { size: BarSize; t: Strings; locale: string }
   const sample =
     tick < 0 ? t.sample : text.slice(0, Math.ceil((text.length * (tick + 1)) / 62)).join('')
   const state: Recording = {
+    holding,
     phase: 'listening',
     text: sample,
     message: '',
@@ -242,12 +245,14 @@ function Demo({ size, t, locale }: { size: BarSize; t: Strings; locale: string }
 }
 
 export function BarSettings({
+  holding,
   bar,
   t,
   locale,
   save,
   locked,
 }: {
+  holding: boolean
   bar: Bar
   t: Strings
   locale: string
@@ -350,7 +355,7 @@ export function BarSettings({
             }}
           >
             <div aria-hidden="true" inert>
-              <Demo t={t} locale={locale} key={bar.size} size={bar.size} />
+              <Demo holding={holding} t={t} locale={locale} key={bar.size} size={bar.size} />
             </div>
           </div>
         </div>

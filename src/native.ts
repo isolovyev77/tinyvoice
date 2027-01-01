@@ -50,6 +50,7 @@ export type Snapshot = {
   portable: boolean
 }
 export type Recording = {
+  holding?: boolean
   phase: 'idle' | 'starting' | 'listening' | 'transcribing'
   text: string
   message: Message | ''
