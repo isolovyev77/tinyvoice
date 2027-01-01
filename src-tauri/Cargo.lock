@@ -3554,6 +3554,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "self-replace"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "609c5606d9d357b26e4ee1a7a01beac396628d0fa01ebbade2a09cefb88e65af"
+dependencies = [
+ "fastrand",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4621,7 +4632,7 @@ dependencies = [
 
 [[package]]
 name = "tinyvoice"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "arboard",
  "block2",
@@ -4635,6 +4646,7 @@ dependencies = [
  "objc2-av-foundation",
  "open",
  "rfd",
+ "self-replace",
  "serde",
  "serde_json",
  "sha1",
@@ -4649,8 +4661,10 @@ dependencies = [
  "tempfile",
  "time",
  "tinyasr",
+ "tokio",
  "ureq",
  "x11rb",
+ "zip",
 ]
 
 [[package]]
@@ -6133,6 +6147,7 @@ checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.15.0",
  "libc",

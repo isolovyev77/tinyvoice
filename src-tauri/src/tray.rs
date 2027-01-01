@@ -170,6 +170,10 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| {
             let id = event.id.as_ref();
+            if id != "quit" && app.state::<AppState>().releases.lock().unwrap().starting() {
+                show(app, "dictate");
+                return;
+            }
             match id {
                 "quit" => quit(app.clone()),
                 "open" => show(app, "dictate"),

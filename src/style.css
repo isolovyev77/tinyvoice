@@ -731,6 +731,31 @@ time {
 .toast {
   position: fixed;
 }
+.startup {
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse 62% 56% at 50% 32%, var(--sky), transparent);
+}
+.startup img {
+  margin-bottom: 13px;
+  filter: drop-shadow(0 8px 16px #1687f838);
+}
+.startup .sub {
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.startup .details {
+  color: var(--text);
+  margin: 0 0 11px;
+  font-weight: 550;
+}
+.startup .bar:not(.loading) span {
+  transition: width 150ms ease-out;
+}
+.startup-action {
+  height: 32px;
+  margin-top: 22px;
+}
 .setup {
   flex: 1;
   display: flex;

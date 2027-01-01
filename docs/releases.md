@@ -6,7 +6,7 @@ The desktop updater watches the latest published stable release of `itskabanov/t
 
 The [Tauri updater](https://v2.tauri.app/plugin/updater/) verifies packages using the public key in [tauri.conf.json](../src-tauri/tauri.conf.json). Keep the matching private key and its password outside the repository. Back them up separately. Losing this key prevents existing installations from authenticating future releases.
 
-By default the desktop workflow builds installers on branch pushes. Keep the signing key on a trusted machine and download the workflow artifacts from the reviewed commit. Check that all three jobs succeeded. Sign each update package listed below with `npx tauri signer sign --app-version "$version" "$package"` using the signing environment variables. Collect the five packages, their signatures and the DMG in a clean directory. Set `GITHUB_REF_NAME` to the version tag and run `node scripts/manifest.mjs <directory>` to generate the combined feed.
+By default the desktop workflow builds installers on branch pushes. Keep the signing key on a trusted machine and download the workflow artifacts from the reviewed commit. Check that all three jobs succeeded. Sign each update package listed below with `npx tauri signer sign --app-version "$version" "$package"` using the signing environment variables. Collect the six packages, their signatures and the DMG in a clean directory. Set `GITHUB_REF_NAME` to the version tag and run `node scripts/manifest.mjs <directory>` to generate the combined feed.
 
 To opt into automatic signing and draft creation on tag pushes, set the repository variable `SIGN_RELEASES` to `true` and configure both GitHub Actions secrets.
 
@@ -37,11 +37,14 @@ Build the Linux packages on Ubuntu 22.04. The desktop workflow checks the extrac
 | --- | --- | --- |
 | `darwin-aarch64` | `.app.tar.gz` | `.dmg` |
 | `windows-x86_64-nsis` | NSIS `.exe` | NSIS `.exe` |
+| `windows-x86_64-portable` | `_x64-portable.zip` | Extract ZIP into a writable folder |
 | `linux-x86_64-appimage` | `.AppImage` | `.AppImage` |
 | `linux-x86_64-deb` | `.deb` | `.deb` |
 | `linux-x86_64-rpm` | `.rpm` | `.rpm` |
 
 Each update package has an adjacent `.sig` file. The manifest embeds the contents of those files. The release script rejects missing targets, ambiguous packages, empty signatures and mismatched tags. Keep the installer-specific Linux target names so that each running installation receives its own format.
+
+The portable ZIP contains `TinyVoice.exe`, `LICENSE` and `NOTICE`. Build it separately on Windows after the normal frontend and NSIS build, using the portable feature and the commands in the desktop workflow. Sign the ZIP itself. Check that an empty folder prompts for a language and that updating an existing copy preserves its sibling `data` directory.
 
 ## Local verification
 
@@ -51,4 +54,4 @@ With the signing environment variables available, run `npm run release -- --bund
 npm run test:upgrade
 ```
 
-The local file covers one platform. Publish only the combined manifest containing all five targets.
+The local file covers one platform. Publish only the combined manifest containing all six targets.

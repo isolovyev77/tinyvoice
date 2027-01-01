@@ -178,9 +178,13 @@ fn check(app: &AppHandle) -> Result<(), &'static str> {
 }
 
 pub fn run(app: AppHandle) {
+    let mut first = true;
     loop {
         let start = Instant::now();
-        crate::releases::check(&app, false);
+        if !first {
+            crate::releases::check(&app, false);
+        }
+        first = false;
         if enabled(&app) && check(&app).is_err() && enabled(&app) {
             eprintln!("Model update check failed. Keeping local models.");
         }

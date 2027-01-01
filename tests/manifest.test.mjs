@@ -26,6 +26,7 @@ test('draft release requires a matching tag and a signature for each installer',
   const inputs = {
     'darwin-aarch64': 'tinyvoice.app.tar.gz',
     'windows-x86_64-nsis': 'tinyvoice-setup.exe',
+    'windows-x86_64-portable': 'tinyvoice_x64-portable.zip',
     'linux-x86_64-appimage': 'tinyvoice.AppImage',
     'linux-x86_64-deb': 'tinyvoice.deb',
     'linux-x86_64-rpm': 'tinyvoice.rpm',

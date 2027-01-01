@@ -7,6 +7,8 @@ mod import;
 mod keyboard;
 mod models;
 mod output;
+#[cfg(all(windows, feature = "portable"))]
+mod portable;
 mod recorder;
 mod releases;
 mod shortbar;
@@ -30,6 +32,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+const PORTABLE: bool = cfg!(all(windows, feature = "portable"));
 const SHORTCUTS: [&str; 4] = [
     "Alt+Space",
     "Control+Shift+Space",
@@ -165,11 +168,17 @@ struct Snapshot {
     system: String,
     version: String,
     release: Option<String>,
+    startup: bool,
+    portable: bool,
 }
 
 #[tauri::command]
 fn snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
     let prefs = state.prefs.lock().unwrap().clone();
+    let (release, startup) = {
+        let releases = state.releases.lock().unwrap();
+        (releases.version(), releases.starting())
+    };
     Snapshot {
         locale: ui_language(&prefs),
         prefs,
@@ -181,7 +190,9 @@ fn snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
         first: state.first,
         system: system_language(),
         version: app.package_info().version.to_string(),
-        release: state.releases.lock().unwrap().version(),
+        release,
+        startup,
+        portable: PORTABLE,
         wayland: cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some(),
     }
 }
@@ -423,6 +434,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             shortbar::configure(&meter)?;
         }
     }
+    #[cfg(all(windows, feature = "portable"))]
+    let dir = portable::setup(app)?;
+    #[cfg(not(all(windows, feature = "portable")))]
     let dir = app.path().app_config_dir()?;
     fs::create_dir_all(&dir)?;
     let path = dir.join("settings.json");
@@ -441,8 +455,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if shortcut(&prefs.shortcut).is_err() {
         prefs.shortcut = Preferences::default().shortcut;
     }
-    if !models::installed(app.handle()).contains(&prefs.lang) {
-        prefs.lang = Preferences::default().lang;
+    let installed = models::installed(app.handle());
+    if !installed.contains(&prefs.lang) {
+        prefs.lang = installed
+            .first()
+            .cloned()
+            .unwrap_or_else(|| Preferences::default().lang);
+        if installed.is_empty() {
+            prefs.follow_keyboard = false;
+        }
     }
     if !keyboard::supported() {
         prefs.follow_keyboard = false;
@@ -458,6 +479,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         prefs.show_in_menu_bar,
     );
     let (tx, rx) = mpsc::channel();
+    let releases = releases::Releases::new(prefs.app_updates, &path);
     app.manage(AppState {
         prefs: Mutex::new(prefs),
         path,
@@ -469,7 +491,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         downloading: AtomicBool::new(false),
         dragging: AtomicBool::new(false),
         warmed: AtomicBool::new(false),
-        releases: Mutex::default(),
+        releases: Mutex::new(releases),
     });
     app.manage(output::Clipboard::default());
     app.manage(statistics::Statistics::new(&dir));
@@ -489,6 +511,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    if PORTABLE {
+        // Keep the portable WebView profile next to the executable.
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+        context.config_mut().identifier.push_str(".portable");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show(app, "dictate")
@@ -535,6 +565,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             ready,
+            releases::startup,
+            releases::skip_update,
+            releases::restart_to_update,
             prepare,
             snapshot,
             save,
@@ -559,7 +592,7 @@ fn main() {
             copy,
             output::access
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Could not start TinyVoice")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested {

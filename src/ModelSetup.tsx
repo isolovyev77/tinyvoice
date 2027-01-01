@@ -1,5 +1,6 @@
 import { CloudArrowDownIcon } from '@phosphor-icons/react'
 import { Sticker } from './Sticker'
+import { Pick } from './Pick'
 import { languageFlag, languageName, languages, translations, type Locale } from './native'
 
 type Props = {
@@ -8,10 +9,19 @@ type Props = {
   local: boolean
   progress?: number
   cancel: () => void
+  choose?: (lang: string) => void
   install: () => void
 }
 
-export default function ModelSetup({ locale, lang, local, progress, cancel, install }: Props) {
+export default function ModelSetup({
+  locale,
+  lang,
+  local,
+  progress,
+  cancel,
+  install,
+  choose,
+}: Props) {
   const t = translations(locale)
   const pack = languages.find((l) => l.code === lang)!
   const name = languageName(lang, locale)
@@ -22,15 +32,32 @@ export default function ModelSetup({ locale, lang, local, progress, cancel, inst
     <section className="setup" role="dialog" aria-label={title} aria-modal="true">
       <Sticker name="duck" />
       <h1>{title}</h1>
-      <p className="sub">
-        <span className="flag" aria-hidden="true">
-          {languageFlag(lang)}
-        </span>{' '}
-        <bdi>{name}</bdi>
-      </p>
+      {choose && progress === undefined && !local ? (
+        <Pick
+          label={t.language}
+          value={lang}
+          choose={choose}
+          showFlag
+          search={t}
+          options={languages
+            .map(({ code }) => ({
+              id: code,
+              label: languageName(code, locale),
+              alias: languageName(code, 'en') + ' ' + languageName(code, code),
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label, locale))}
+        />
+      ) : (
+        <p className="sub">
+          <span className="flag" aria-hidden="true">
+            {languageFlag(lang)}
+          </span>{' '}
+          <bdi>{name}</bdi>
+        </p>
+      )}
       {progress === undefined && !local ? (
         <div className="actions">
-          <button onClick={cancel}>{t.cancel}</button>
+          {!choose && <button onClick={cancel}>{t.cancel}</button>}
           <button autoFocus className="primary" onClick={install}>
             <CloudArrowDownIcon weight="bold" />
             {t.download} · {size.format(pack.mb)} MB

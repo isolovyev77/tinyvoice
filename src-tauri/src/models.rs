@@ -27,8 +27,15 @@ pub struct Pack {
     pub languages: Vec<String>,
 }
 
-pub static ENGINE: LazyLock<Engine> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../engine.json")).unwrap());
+pub static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+    let mut engine: Engine = serde_json::from_str(include_str!("../../engine.json")).unwrap();
+    if crate::PORTABLE {
+        for pack in &mut engine.packs {
+            pack.bundled = false;
+        }
+    }
+    engine
+});
 
 pub fn pack(language: &str) -> Option<&'static Pack> {
     ENGINE
@@ -46,7 +53,27 @@ fn vad() -> &'static Pack {
 }
 
 pub fn directory(app: &AppHandle) -> PathBuf {
+    #[cfg(all(windows, feature = "portable"))]
+    return app.state::<crate::portable::Directory>().0.join("models");
+    #[cfg(not(all(windows, feature = "portable")))]
     app.path().app_data_dir().unwrap().join("models")
+}
+
+#[cfg(all(windows, feature = "portable"))]
+pub fn initialize_vad(dir: &Path) -> std::io::Result<()> {
+    let pack = vad();
+    let path = dir.join(&pack.hash);
+    if !fs::read(&path).is_ok_and(|bytes| pack.valid(&bytes)) {
+        let contents = include_bytes!("../resources/silero_vad.onnx.gz");
+        if !pack.valid(contents) {
+            return Err(std::io::Error::other("Voice detector checksum mismatch"));
+        }
+        fs::create_dir_all(dir)?;
+        let temporary = path.with_extension("part");
+        fs::write(&temporary, contents)?;
+        fs::rename(temporary, path)?;
+    }
+    Ok(())
 }
 pub fn active(app: &AppHandle, base: &Pack) -> Pack {
     crate::updates::active(&directory(app), base)
@@ -102,11 +129,7 @@ impl Pack {
                     .join(&self.file)
             }
         } else {
-            app.path()
-                .app_data_dir()
-                .unwrap()
-                .join("models")
-                .join(&self.hash)
+            directory(app).join(&self.hash)
         }
     }
 

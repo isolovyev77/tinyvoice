@@ -172,6 +172,7 @@ function format(bytes: number, locale: Locale) {
 }
 
 type StorageProps = {
+  portable: boolean
   mode: 'models' | 'cache'
   locale: Locale
   t: Strings
@@ -181,7 +182,17 @@ type StorageProps = {
   sync: (installed: string[]) => void
   issue: (error: unknown) => void
 }
-export function Storage({ mode, locale, t, active, locked, install, sync, issue }: StorageProps) {
+export function Storage({
+  mode,
+  locale,
+  t,
+  active,
+  locked,
+  install,
+  sync,
+  issue,
+  portable,
+}: StorageProps) {
   const [space, setSpace] = useState<Space>()
   const [busy, setBusy] = useState(false)
   const [search, setSearch] = useState('')
@@ -331,7 +342,7 @@ export function Storage({ mode, locale, t, active, locked, install, sync, issue 
                   <div>{title}</div>
                   <small>
                     {format(pack.bytes, locale)}
-                    {installed && ' · ' + (pack.bundled ? t.bundled : t.loaded)}
+                    {installed && ' · ' + (pack.bundled && !portable ? t.bundled : t.loaded)}
                   </small>
                 </div>
                 {selected ? (
@@ -346,7 +357,7 @@ export function Storage({ mode, locale, t, active, locked, install, sync, issue 
                     <CloudArrowDownIcon weight="bold" />
                   </button>
                 ) : (
-                  !pack.bundled &&
+                  (!pack.bundled || portable) &&
                   (remove === code ? (
                     <div className="actions">
                       <button aria-label={t.cancel} onClick={() => setRemove('')}>

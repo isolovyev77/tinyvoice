@@ -10,6 +10,10 @@ trap 'kill "$app" 2>/dev/null || true' EXIT
 for _ in {1..60}; do
   kill -0 "$app"
   if xdotool search --onlyvisible --name '^TinyVoice$' >/dev/null; then
+    # Give the offline update check time to fall through to dictation.
+    sleep 6
+    kill -0 "$app"
+    xdotool search --onlyvisible --name '^TinyVoice$' >/dev/null
     echo 'TinyVoice opened its main window offline.'
     exit 0
   fi

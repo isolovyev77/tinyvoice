@@ -1,55 +1,69 @@
-use crate::AppState;
-use std::{fs, io::Write, path::Path, time::Duration};
-use tauri::{AppHandle, Emitter, Manager, async_runtime, utils::config::BundleType};
+use crate::{AppState, PORTABLE};
+use serde::Serialize;
+use std::{fs, path::Path, time::Duration};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, async_runtime, utils::config::BundleType};
 use tauri_plugin_updater::{Update, UpdaterExt};
-use tempfile::{NamedTempFile, TempPath};
+use tokio::task::AbortHandle;
 
-struct Pending {
-    release: Update,
-    package: TempPath,
-}
-
-impl Pending {
-    fn stage(release: Update, bytes: &[u8]) -> std::io::Result<Self> {
-        let mut package = NamedTempFile::new()?;
-        package.write_all(bytes)?;
-        Ok(Self {
-            release,
-            package: package.into_temp_path(),
-        })
-    }
-
-    fn install(self) -> tauri_plugin_updater::Result<()> {
-        let bytes = fs::read(self.package)?;
-        self.release.restart_after_install(false).install(bytes)
-    }
+#[derive(Default)]
+enum Launch {
+    Waiting,
+    Fetching(AbortHandle),
+    Skipped,
+    Installing,
+    #[default]
+    Ready,
 }
 
 #[derive(Default)]
 pub struct Releases {
+    launch: Launch,
     generation: u64,
     worker: Option<async_runtime::JoinHandle<()>>,
-    pending: Option<Pending>,
-    installing: bool,
+    available: Option<String>,
     manual: bool,
 }
 
 impl Releases {
+    pub fn new(enabled: bool, settings: &Path) -> Self {
+        // A relaunched binary must not loop if the OS installer returned without upgrading.
+        let restarted = fs::remove_file(settings.with_file_name("update-restart")).is_ok();
+        let mut service = Self::default();
+        if enabled && !restarted && supported_build() {
+            service.launch = Launch::Waiting;
+        }
+        service
+    }
+
+    pub fn starting(&self) -> bool {
+        !matches!(self.launch, Launch::Ready)
+    }
+
     pub fn version(&self) -> Option<String> {
-        self.pending.as_ref().map(|p| p.release.version.clone())
+        self.available.clone()
+    }
+
+    fn skip(&mut self) {
+        if let Launch::Fetching(task) = &self.launch {
+            task.abort();
+            self.launch = Launch::Skipped;
+        } else if matches!(self.launch, Launch::Waiting) {
+            self.launch = Launch::Skipped;
+        }
     }
 
     pub fn cancel(&mut self) {
+        self.skip();
         self.generation += 1;
         if let Some(worker) = self.worker.take() {
             worker.abort();
         }
-        self.pending = None;
+        self.available = None;
         self.manual = false;
     }
 
     fn can_check(&self) -> bool {
-        !self.installing && self.pending.is_none() && self.worker.is_none()
+        !self.starting() && self.worker.is_none()
     }
 }
 
@@ -63,38 +77,197 @@ fn supported(bundle: Option<BundleType>, exe: &Path) -> bool {
     }
 }
 
-async fn fetch(app: &AppHandle) -> tauri_plugin_updater::Result<Option<Pending>> {
-    let updater = app
-        .updater_builder()
-        .timeout(Duration::from_secs(25))
-        .build()?;
-    let Some(mut release) = updater.check().await? else {
-        return Ok(None);
-    };
-    let url = &release.download_url;
-    if url.scheme() != "https"
-        || url.host_str() != Some("github.com")
-        || !url
+fn supported_build() -> bool {
+    !cfg!(debug_assertions)
+        && (PORTABLE
+            || std::env::current_exe()
+                .is_ok_and(|exe| supported(tauri::utils::platform::bundle_type(), &exe)))
+}
+
+fn trusted(url: &tauri::Url, portable: bool) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("github.com")
+        && (portable == url.path().ends_with(".zip"))
+        && url
             .path()
             .starts_with("/itskabanov/tinyvoice/releases/download/")
+}
+
+async fn latest(app: &AppHandle, timeout: u64) -> tauri_plugin_updater::Result<Option<Update>> {
+    let mut builder = app.updater_builder().timeout(Duration::from_secs(timeout));
+    if PORTABLE {
+        builder = builder.target("windows-x86_64-portable");
+    }
+    let update = builder.build()?.check().await?;
+    if let Some(release) = &update
+        && !trusted(&release.download_url, PORTABLE)
     {
         return Err(tauri_plugin_updater::Error::InsecureTransportProtocol);
     }
-    release.timeout = Some(Duration::from_secs(300));
-    let bytes = release.download(|_, _| {}, || {}).await?;
-    Ok(Some(Pending::stage(release, &bytes)?))
+    Ok(update)
 }
 
+#[derive(Clone, Serialize)]
+struct Progress<'a> {
+    phase: &'static str,
+    version: &'a str,
+    percent: Option<u64>,
+}
+
+async fn fetch(window: WebviewWindow) -> Result<Option<(Update, Vec<u8>)>, &'static str> {
+    // An offline check is normal. Report a failure if a visible download fails.
+    let Ok(Some(mut release)) = latest(window.app_handle(), 5).await else {
+        return Ok(None);
+    };
+    // A menu-bar-only launch stays silent unless an update is actually available.
+    let _ = window.show();
+    let version = release.version.clone();
+    let progress = |percent| {
+        let _ = window.emit(
+            "startup-update",
+            Progress {
+                phase: "download",
+                version: &version,
+                percent,
+            },
+        );
+    };
+    progress(None);
+    release.timeout = Some(Duration::from_secs(300));
+    let mut received = 0;
+    let mut last = None;
+    let bytes = release
+        .download(
+            |chunk, total| {
+                received += chunk as u64;
+                let percent = total
+                    .filter(|n| *n > 0)
+                    .map(|n| (100 * received / n).min(100));
+                if last != percent {
+                    last = percent;
+                    progress(percent);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|_| "networkError")?;
+    Ok(Some((release, bytes)))
+}
+
+fn install(release: Update, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(all(windows, feature = "portable"))]
+    {
+        release.verify(bytes)?;
+        crate::portable::replace(bytes)?;
+    }
+    #[cfg(not(all(windows, feature = "portable")))]
+    release.restart_after_install(true).install(bytes)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn skip_update(state: tauri::State<AppState>) {
+    state.releases.lock().unwrap().skip();
+}
+
+#[tauri::command]
+pub async fn startup(window: WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("saveError");
+    }
+    let app = window.app_handle();
+    let state = app.state::<AppState>();
+    if state
+        .first_window
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        let _ = window.show();
+    }
+    let task = {
+        let mut service = state.releases.lock().unwrap();
+        match service.launch {
+            Launch::Waiting => {}
+            Launch::Skipped | Launch::Ready => {
+                service.launch = Launch::Ready;
+                return Ok(());
+            }
+            _ => return Err("saveError"),
+        }
+        let task = async_runtime::spawn(fetch(window.clone()));
+        service.launch = Launch::Fetching(task.inner().abort_handle());
+        task
+    };
+
+    let result = task.await;
+    let (release, bytes) = {
+        let mut service = state.releases.lock().unwrap();
+        if matches!(service.launch, Launch::Skipped) {
+            service.launch = Launch::Ready;
+            return Ok(());
+        }
+        match result {
+            Ok(Ok(Some(package))) => {
+                service.launch = Launch::Installing;
+                package
+            }
+            Ok(Err(error)) => {
+                service.launch = Launch::Ready;
+                return Err(error);
+            }
+            _ => {
+                // Checking must never make offline dictation depend on a network.
+                service.launch = Launch::Ready;
+                return Ok(());
+            }
+        }
+    };
+    let _ = window.emit(
+        "startup-update",
+        Progress {
+            phase: "installing",
+            version: &release.version,
+            percent: Some(100),
+        },
+    );
+    let marker = state.path.with_file_name("update-restart");
+    let installed = async_runtime::spawn_blocking(move || {
+        fs::write(&marker, &release.version).map_err(|_| "saveError")?;
+        if let Err(e) = install(release, &bytes) {
+            let _ = fs::remove_file(marker);
+            eprintln!("Could not install TinyVoice update: {e}");
+            return Err("saveError");
+        }
+        Ok(())
+    })
+    .await;
+    if matches!(installed, Ok(Ok(()))) {
+        // NSIS starts the new process itself. Other packages require a relaunch.
+        app.restart();
+    }
+    state.releases.lock().unwrap().launch = Launch::Ready;
+    Err("saveError")
+}
+
+#[tauri::command]
+pub fn restart_to_update(app: AppHandle) -> Result<(), &'static str> {
+    let state = app.state::<AppState>();
+    let enabled = state.prefs.lock().unwrap().app_updates;
+    if !enabled || state.releases.lock().unwrap().available.is_none() {
+        return Err("saveError");
+    }
+    app.request_restart();
+    Ok(())
+}
+
+// Once dictation is available, checks are informational. Never swap binaries mid-session.
 pub fn check(app: &AppHandle, manual: bool) {
     let notify = |label: &str| {
         if manual {
             let _ = app.emit_to("main", "tray-status", label);
         }
     };
-    if cfg!(debug_assertions)
-        || !std::env::current_exe()
-            .is_ok_and(|exe| supported(tauri::utils::platform::bundle_type(), &exe))
-    {
+    if !supported_build() {
         notify("networkError");
         return;
     }
@@ -104,8 +277,7 @@ pub fn check(app: &AppHandle, manual: bool) {
         return;
     }
     let mut service = state.releases.lock().unwrap();
-    if service.pending.is_some() {
-        notify("onQuit");
+    if service.starting() {
         return;
     }
     notify("checking");
@@ -116,87 +288,88 @@ pub fn check(app: &AppHandle, manual: bool) {
     let generation = service.generation;
     let handle = app.clone();
     service.worker = Some(async_runtime::spawn(async move {
-        if !automatic {
-            let result = async {
-                handle
-                    .updater_builder()
-                    .timeout(Duration::from_secs(25))
-                    .build()?
-                    .check()
-                    .await
-            }
-            .await;
-            let state = handle.state::<AppState>();
-            let mut service = state.releases.lock().unwrap();
-            if service.generation != generation {
-                return;
-            }
-            service.worker = None;
-            service.manual = false;
-            let label = match result {
-                Ok(Some(_)) => "available",
-                Ok(None) => "current",
-                Err(_) => "networkError",
-            };
-            let _ = handle.emit_to("main", "tray-status", label);
-            return;
-        }
-        let result = fetch(&handle).await;
+        let result = latest(&handle, 25).await;
         let state = handle.state::<AppState>();
         let mut service = state.releases.lock().unwrap();
-        if generation != service.generation {
+        if service.generation != generation {
             return;
         }
         service.worker = None;
-        let asked = std::mem::take(&mut service.manual);
         let status = match result {
-            Ok(Some(release)) => {
-                service.pending = Some(release);
+            Ok(update) => {
+                service.available = update.map(|r| r.version);
                 let _ = handle.emit_to("main", "release-ready", service.version());
-                "onQuit"
+                if service.available.is_some() {
+                    "available"
+                } else {
+                    "current"
+                }
             }
-            Ok(None) => "current",
             Err(_) => "networkError",
         };
-        if asked {
+        if std::mem::take(&mut service.manual) {
             let _ = handle.emit_to("main", "tray-status", status);
         }
     }));
 }
 
 pub fn on_quit(app: &AppHandle, api: &tauri::ExitRequestApi) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
-    let mut service = state.releases.lock().unwrap();
-    if service.installing {
-        api.prevent_exit();
-        return;
-    }
-    let Some(pending) = service.pending.take() else {
-        service.cancel();
-        return;
-    };
-    api.prevent_exit();
-    service.installing = true;
-    let handle = app.clone();
-    async_runtime::spawn_blocking(move || {
-        if let Err(err) = pending.install() {
-            eprintln!("Could not install TinyVoice update: {err}");
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut service = state.releases.lock().unwrap();
+        if matches!(service.launch, Launch::Installing) {
+            api.prevent_exit();
+        } else {
+            service.cancel();
         }
-        handle
-            .state::<AppState>()
-            .releases
-            .lock()
-            .unwrap()
-            .installing = false;
-        handle.exit(0);
-    });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_and_installed_downloads_cannot_cross_over() {
+        let path = "https://github.com/itskabanov/tinyvoice/releases/download/v0.1.9/TinyVoice";
+        let zip = format!("{path}_x64-portable.zip").parse().unwrap();
+        let setup = format!("{path}_x64-setup.exe").parse().unwrap();
+        assert!(trusted(&zip, true) && !trusted(&zip, false));
+        assert!(trusted(&setup, false) && !trusted(&setup, true));
+        for url in [
+            path.replace("https:", "http:"),
+            path.replace("itskabanov", "another-owner"),
+            path.replace("github.com", "example.org"),
+        ] {
+            assert!(!trusted(&url.parse().unwrap(), false));
+        }
+    }
+
+    #[test]
+    fn skipping_aborts_the_download_but_cannot_interrupt_installation() {
+        let task = async_runtime::spawn(std::future::pending::<()>());
+        let mut service = Releases {
+            launch: Launch::Fetching(task.inner().abort_handle()),
+            ..Default::default()
+        };
+        assert!(!service.can_check());
+        service.skip();
+        assert!(matches!(service.launch, Launch::Skipped));
+        assert!(async_runtime::block_on(task).is_err());
+        service.launch = Launch::Installing;
+        service.cancel();
+        assert!(matches!(service.launch, Launch::Installing));
+    }
+
+    #[test]
+    fn restart_marker_is_consumed_exactly_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("update-restart");
+        fs::write(&marker, b"0.1.9").unwrap();
+        let service = Releases::new(true, &dir.path().join("settings.json"));
+        assert!(!service.starting());
+        assert!(!marker.exists());
+        assert!(!Releases::new(false, &dir.path().join("settings.json")).starting());
+    }
 
     #[test]
     fn skips_unbundled_executables() {
@@ -226,7 +399,7 @@ mod tests {
         let generation = service.generation;
         service.cancel();
         assert_ne!(generation, service.generation);
-        service.installing = true;
+        service.launch = Launch::Installing;
         assert!(!service.can_check());
     }
 
@@ -267,7 +440,7 @@ mod tests {
         assert!(wrong_version.verify(&data).is_err());
         metadata["version"] = "0.0.0".into();
         assert!(updater.restore_update(metadata).unwrap().is_none());
-        Pending::stage(release, &data).unwrap().install().unwrap();
+        install(release, &data).unwrap();
         let expected = dir.join("TinyVoice.app/Contents/MacOS/tinyvoice");
         assert!(fs::read(&exe).unwrap() == fs::read(expected).unwrap());
     }

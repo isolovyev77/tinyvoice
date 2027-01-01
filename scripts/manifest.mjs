@@ -6,6 +6,7 @@ import pkg from '../package.json' with { type: 'json' }
 const targets = {
   'darwin-aarch64': '.app.tar.gz',
   'windows-x86_64-nsis': '.exe',
+  'windows-x86_64-portable': '_x64-portable.zip',
   'linux-x86_64-appimage': '.AppImage',
   'linux-x86_64-deb': '.deb',
   'linux-x86_64-rpm': '.rpm',

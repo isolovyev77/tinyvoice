@@ -55,6 +55,7 @@ import './settings.css'
 
 import { Sticker, prepareStickers } from './Sticker'
 import ModelSetup from './ModelSetup'
+import { Startup } from './Startup'
 import { StatisticsPage } from './StatisticsPage'
 
 const meter = location.hash === '#meter'
@@ -279,7 +280,7 @@ function PermissionHint({
   )
 }
 
-function App({ initial }: { initial: Snapshot }) {
+function App({ initial, launchError }: { initial: Snapshot; launchError?: unknown }) {
   const [config, setConfig] = useState(initial)
   const [state, setState] = useState(idle)
   const [tab, setTab] = useState<Tab>('dictate')
@@ -298,11 +299,14 @@ function App({ initial }: { initial: Snapshot }) {
   const [permission, setPermission] = useState(true)
   const [micAllowed, setMicAllowed] = useState(true)
   const [asking, setAsking] = useState(false)
-  const suggested = initial.first
-    ? languages.find((l) => l.code === initial.system && !initial.installed.includes(l.code))?.code
-    : undefined
-  const [pending, setPending] = useState(suggested || '')
-  const [preparing, setPreparing] = useState(Boolean(initial.first && !suggested && !meter))
+  const needsPack = initial.portable && !config.installed.length
+  const suggested =
+    initial.first || needsPack
+      ? languages.find((l) => l.code === initial.system && !initial.installed.includes(l.code))
+          ?.code
+      : undefined
+  const [pending, setPending] = useState(suggested || (needsPack ? 'en' : ''))
+  const [preparing, setPreparing] = useState(Boolean(initial.first && !pending && !meter))
   const [progress, setProgress] = useState<number>()
   const [edits, setEdits] = useState<Partial<Preferences>[]>([])
   const writes = useRef(Promise.resolve())
@@ -399,6 +403,7 @@ function App({ initial }: { initial: Snapshot }) {
 
   useEffect(() => {
     void native.ready()
+    if (launchError) issue(launchError)
     if (preparing)
       void native
         .prepare()
@@ -457,7 +462,7 @@ function App({ initial }: { initial: Snapshot }) {
     else finish()
   })
   useEvent<number>('progress', setProgress)
-  useEvent<string>('release-ready', (release) => setConfig((c) => ({ ...c, release })))
+  useEvent<string | null>('release-ready', (release) => setConfig((c) => ({ ...c, release })))
   useEvent<Locale>('locale', (locale) => setConfig((c) => ({ ...c, locale })))
   useEvent<Tab>('navigate', setTab)
   useEvent<Bar>('shortbar', (shortbar) => {
@@ -587,10 +592,11 @@ function App({ initial }: { initial: Snapshot }) {
         setPreparing(true)
         await native.prepare()
       }
+      setPending('')
     } catch (e) {
       issue(e)
+      if (!needsPack) setPending('')
     } finally {
-      setPending('')
       setProgress(undefined)
       setPreparing(false)
     }
@@ -611,7 +617,13 @@ function App({ initial }: { initial: Snapshot }) {
           local={preparing}
           install={install}
           cancel={() => setPending('')}
+          choose={needsPack ? setPending : undefined}
         />
+        {notice && (
+          <div className="toast" role="status">
+            {t[notice.message]}
+          </div>
+        )}
       </main>
     )
   const speech = (
@@ -964,10 +976,9 @@ function App({ initial }: { initial: Snapshot }) {
               label={t.appUpdates}
               icon={<Download weight="bold" />}
               note={
-                prefs.appUpdates &&
                 config.release && (
                   <span role="status">
-                    <bdi>{config.release}</bdi> · {t.onQuit}
+                    <bdi>{config.release}</bdi> · {t.available}
                   </span>
                 )
               }
@@ -978,6 +989,18 @@ function App({ initial }: { initial: Snapshot }) {
                 toggle={() => save({ appUpdates: !prefs.appUpdates })}
               />
             </Row>
+            {prefs.appUpdates && config.release && (
+              <div className="app-actions">
+                <button
+                  className="link"
+                  disabled={locked || !!edits.length}
+                  onClick={() => native.restartToUpdate().catch(issue)}
+                >
+                  <RefreshCw />
+                  {t.restart}
+                </button>
+              </div>
+            )}
           </div>
           {mac && (
             <div className="setting-group app-actions">
@@ -1016,6 +1039,7 @@ function App({ initial }: { initial: Snapshot }) {
       {(tab === 'models' || tab === 'cache') && (
         <Storage
           mode={tab}
+          portable={initial.portable}
           active={prefs.lang}
           t={t}
           locale={locale}
@@ -1043,5 +1067,8 @@ function App({ initial }: { initial: Snapshot }) {
 const snapshot = native.snapshot()
 if (!meter) prepareStickers()
 snapshot.then((initial) => {
-  createRoot(document.getElementById('root')!).render(<App initial={initial} />)
+  const root = createRoot(document.getElementById('root')!)
+  const finish = (error?: unknown) => root.render(<App initial={initial} launchError={error} />)
+  if (!meter && initial.startup) root.render(<Startup initial={initial} finish={finish} />)
+  else finish()
 })

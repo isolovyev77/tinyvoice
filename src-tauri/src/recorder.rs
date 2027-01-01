@@ -93,7 +93,14 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             Action::Hold => Trigger::Hold,
             _ => continue,
         };
+        if state.releases.lock().unwrap().starting() {
+            continue;
+        }
         let preferences = state.prefs.lock().unwrap().clone();
+        if crate::PORTABLE && models::installed(&app).is_empty() {
+            crate::show(&app, "dictate");
+            continue;
+        }
         let target = if preferences.paste
             && matches!(trigger, Trigger::Shortcut(_))
             && !app

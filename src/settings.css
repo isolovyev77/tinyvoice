@@ -793,3 +793,8 @@
 .settings .app-actions > .link:last-child {
   color: var(--text);
 }
+.settings .maintenance .app-actions > .link {
+  width: 100%;
+  color: var(--blue);
+  border-top: 1px solid var(--line);
+}

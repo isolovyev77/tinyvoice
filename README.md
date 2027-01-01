@@ -40,9 +40,16 @@ Choose an installer from the [latest release](https://github.com/itskabanov/tiny
 | --- | --- |
 | macOS on Apple silicon | Open the `.dmg` and drag TinyVoice to Applications. |
 | Windows x64 | Run the `.exe` installer. |
+| Windows x64 · Portable | Extract `_x64-portable.zip` into a writable folder and run `TinyVoice.exe`. |
 | Linux x64 | Install the `.deb` or `.rpm`, or make the `.AppImage` executable and run it. |
 
 The macOS build is ad hoc signed and has no Apple notarization. The Windows installer has no publisher certificate. Your OS may display a warning. The `.sig` files and `.app.tar.gz` archive are for the built-in updater.
+
+### Portable Windows edition
+
+Choose **Portable ZIP** to try TinyVoice without installing it. Extract the whole ZIP before opening the app. You need the Microsoft Edge WebView2 Runtime and an internet connection for the first speech pack. Choose your language on the first screen, check the download size and click **Download**. After that, dictation works offline.
+
+The portable edition contains a voice activity detector and no language packs. It keeps settings, statistics, the WebView profile and downloaded models in `data` next to the executable. Move the whole folder to keep them. Automatic updates replace only the executable. To update manually, quit TinyVoice and extract the new portable ZIP into the same folder, keeping `data` intact.
 
 ## First dictation
 
@@ -118,7 +125,7 @@ TinyVoice counts completed microphone dictations from the first use of this feat
 
 ## Languages and models
 
-**English, Russian and Ukrainian** share a 33.4 MB speech pack bundled with the app. A voice activity detector is included too. You can dictate in these languages offline from the first launch.
+**English, Russian and Ukrainian** share a 33.4 MB speech pack included in the standard packages. You can dictate in these languages offline from the first launch. The portable ZIP lets you choose your first pack.
 
 On Windows and macOS, select **Automatic (keyboard language)** in the spoken language list or tray menu. TinyVoice reads the keyboard layout once per microphone recording. The flag on the bar shows the language in use. If the layout is unavailable or its pack is missing, TinyVoice uses your last manual choice. File imports always use that manual language. Choosing a specific language turns off keyboard matching.
 
@@ -155,10 +162,12 @@ The two switches in **Settings** are independent and enabled by default. Checks 
 
 | Setting | What happens |
 | --- | --- |
-| **Update the app automatically** | The packaged app downloads a newer stable release in the background. It checks the signature and version before showing **Installs on quit**. Choose **Quit** from the tray or from TinyVoice’s Settings on macOS to apply it. The next launch uses the new version. |
+| **Update the app automatically** | On launch, TinyVoice checks for a newer stable release. It shows download progress, verifies the signature and version, installs the update and restarts. Choose **Cancel** before installation to keep using the current version. |
 | **Update models automatically** | TinyVoice checks installed speech models and the voice activity detector against the tinyasr catalog. It verifies compatibility before activation. A recording in progress keeps its current model. |
 
-Closing the window keeps TinyVoice running. Turning off app updates cancels an active download and discards a pending installation. Turning off model updates still allows you to add a language manually.
+While TinyVoice is running, hourly checks only announce updates. Choose **Restart and update** in Settings when you are ready, or wait until the next launch. Closing the window keeps TinyVoice running. Turning off model updates still allows you to add a language manually.
+
+**Upgrading from 0.1.8 or earlier?** With automatic updates enabled, choose **Check for Updates…**, wait for **Installs on quit**, then choose **Quit** from the tray and reopen TinyVoice. Starting with 0.1.9, future updates install at launch.
 
 Choose **Check for Updates…** from the tray or the Settings page in TinyVoice on macOS to check manually. When automatic app updates are off, this checks availability without downloading anything. Versions earlier than 0.1.1 require a manual upgrade. The updater needs a published GitHub release with a signed package for your platform. If the feed is unavailable, dictation continues with your current version. See [Releasing TinyVoice](docs/releases.md) for signing and release instructions.
 

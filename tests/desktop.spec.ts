@@ -16,10 +16,11 @@ async function desktop(
       let micAllowed = !micBlocked
       const callbacks = new Map()
       const handlers = new Map()
+      const portable = launch === 'portable'
       const config = {
         prefs: {
           device: '',
-          lang: launch && launch !== 'download' ? launch : 'en',
+          lang: launch === 'ru' ? 'ru' : 'en',
           interfaceLanguage: null as string | null,
           shortcut: 'Alt+Space',
           pushToTalk: false,
@@ -35,12 +36,14 @@ async function desktop(
         keyboard,
         version,
         release: null as string | null,
-        installed: ['ru', 'en', 'uk'],
+        installed: portable ? ([] as string[]) : ['ru', 'en', 'uk'],
+        startup: launch === 'update',
+        portable,
         bound: true,
         shortcuts: ['Alt+Space', 'Control+Shift+Space', 'Alt+Shift+D', 'Control+Alt+V'],
         locale: launch === 'ru' || launch === 'download' ? 'ru' : 'en',
-        first: !!launch,
-        system: launch === 'download' ? 'fr' : launch,
+        first: !!launch && launch !== 'update',
+        system: launch === 'download' || portable ? 'fr' : launch,
       }
       const api = {
         emit: (event: string, payload: unknown) => handlers.get(event)?.({ payload }),
@@ -58,6 +61,16 @@ async function desktop(
               return
             case 'snapshot':
               return structuredClone(config)
+            case 'startup':
+              return new Promise((resolve) => {
+                ;(window as any).completeStartup = resolve
+              })
+            case 'skip_update':
+              ;(window as any).completeStartup()
+              return
+            case 'restart_to_update':
+              ;(window as any).restarted = true
+              return
             case 'access':
               return true
             case 'microphone':
@@ -114,6 +127,7 @@ async function desktop(
               if (!data.prefs.appUpdates) config.release = null
               return structuredClone(config)
             case 'install':
+              if ((window as any).offline) throw 'networkError'
               if (launch === 'download') {
                 api.emit('progress', 62)
                 return new Promise(() => {})
@@ -121,7 +135,7 @@ async function desktop(
               config.installed.push(data.lang)
               return config.installed
             case 'prepare':
-              if (launch) return new Promise(() => {})
+              if (launch && !portable) return new Promise(() => {})
               return
             case 'ready':
               return
@@ -234,16 +248,66 @@ test('language pack, device, shortcut and automatic updates', async ({ page }) =
   await expect(page.locator('kbd')).toHaveCount(3)
 })
 
-test('app updates show the staged version and can be disabled independently', async ({ page }) => {
+test('startup shows progress, then locks cancellation during installation', async ({ page }) => {
+  await desktop(page, '', 'update')
+  await expect(page.getByRole('status')).toHaveText('Checking for updates…')
+  await expect(page.getByLabel('Settings')).toHaveCount(0)
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('startup-update', {
+      phase: 'download',
+      version: '0.2.0',
+      percent: 63,
+    }),
+  )
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '63')
+  await expect(page.locator('.startup .sub')).toHaveText(pkg.version + ' → 0.2.0')
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('startup-update', {
+      phase: 'installing',
+      version: '0.2.0',
+      percent: 100,
+    }),
+  )
+  await expect(page.getByRole('status')).toHaveText('Installing update…')
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+})
+
+test('skipping a launch check immediately opens dictation', async ({ page }) => {
+  await desktop(page, '', 'update')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByText('Ready to dictate')).toBeVisible()
+})
+
+test('portable first run lets you choose a pack and retry an offline download', async ({
+  page,
+}) => {
+  await desktop(page, '', 'portable', false, true, 'windows')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('French')
+  await dialog.locator('[aria-haspopup]').click()
+  await page.getByRole('option', { name: 'English', exact: true }).click()
+  await page.evaluate(() => ((window as any).offline = true))
+  await dialog.getByRole('button', { name: /Download/ }).click()
+  await expect(page.getByRole('status')).toContainText('Download failed')
+  await expect(dialog).toContainText('English')
+  await page.evaluate(() => ((window as any).offline = false))
+  await dialog.getByRole('button', { name: /Download/ }).click()
+  await expect(page.getByText('Ready to dictate')).toBeVisible()
+})
+
+test('app updates offer a restart and can be disabled independently', async ({ page }) => {
   await desktop(page)
   await page.getByLabel('Settings').click()
   const appUpdates = page.getByLabel('Update the app automatically')
   const models = page.getByLabel('Update models automatically')
   await expect(appUpdates).toBeChecked()
   await page.evaluate(() => (window as any).__TAURI_INTERNALS__.emit('release-ready', '0.2.0'))
-  await expect(page.getByRole('status')).toHaveText('0.2.0 · Installs on quit')
+  await expect(page.getByRole('status')).toHaveText('0.2.0 · Update available')
+  await page.getByRole('button', { name: 'Restart and update' }).click()
+  expect(await page.evaluate(() => (window as any).restarted)).toBe(true)
   await appUpdates.click()
   await expect(appUpdates).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Restart and update' })).toHaveCount(0)
   await expect(models).toBeChecked()
   await expect(page.getByRole('status')).toHaveCount(0)
   await page.getByLabel('Dictation').click()

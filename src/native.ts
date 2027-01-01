@@ -46,6 +46,8 @@ export type Snapshot = {
   system: string
   version: string
   release: string | null
+  startup: boolean
+  portable: boolean
 }
 export type Recording = {
   phase: 'idle' | 'starting' | 'listening' | 'transcribing'
@@ -65,6 +67,9 @@ export const idle: Recording = {
 }
 
 export const native = {
+  startup: () => invoke<void>('startup'),
+  skipUpdate: () => invoke<void>('skip_update'),
+  restartToUpdate: () => invoke<void>('restart_to_update'),
   prepare: () => invoke<void>('prepare'),
   ready: () => invoke<void>('ready'),
   snapshot: () => invoke<Snapshot>('snapshot'),

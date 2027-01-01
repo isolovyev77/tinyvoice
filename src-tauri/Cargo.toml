@@ -1,10 +1,13 @@
 [package]
 name = "tinyvoice"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2024"
 description = "Local dictation from your menu bar"
 license = "Apache-2.0"
 authors = ["Ivan Kabanov"]
+
+[features]
+portable = ["dep:self-replace", "dep:zip"]
 
 [build-dependencies]
 cc = "1"
@@ -28,6 +31,7 @@ ureq = "3"
 arboard = { version = "3", default-features = false }
 enigo = "0.6"
 tauri-plugin-updater = "2.14.1"
+tokio = { version = "1", features = ["rt"] }
 tempfile = "3"
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 symphonia = { version = "0.5", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
@@ -38,6 +42,10 @@ block2 = "0.6"
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication"] }
 objc2 = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+self-replace = { version = "1.5.1", optional = true }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = "0.13"
