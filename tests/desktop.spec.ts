@@ -59,6 +59,8 @@ async function desktop(
             case 'plugin:event|unlisten':
               callbacks.delete(data.eventId)
               return
+            case 'meter_hovered':
+              return (window as any).nativeOver ?? Boolean(document.querySelector('.pill:hover'))
             case 'snapshot':
               return structuredClone(config)
             case 'startup':
@@ -1429,6 +1431,9 @@ test('top hold reveals controls on hover without moving timer or caption', async
     await expect(controls.first()).toHaveCSS('opacity', '0')
     const timer = await bar.locator('time').boundingBox()
     const caption = await bar.locator('.inline-caption').boundingBox()
+    // Enter while WebKit still believes the pointer is outside.
+    await page.evaluate(() => { (window as any).nativeOver = true })
+    await expect(controls.first()).toHaveCSS('opacity', '1')
     await page.mouse.move(18, 18)
     for (const control of await controls.all()) {
       await expect(control).toHaveCSS('opacity', '1')
@@ -1437,7 +1442,9 @@ test('top hold reveals controls on hover without moving timer or caption', async
     await expect(bar.locator('.levels')).toBeHidden()
     expect(await bar.locator('time').boundingBox()).toEqual(timer)
     expect(await bar.locator('.inline-caption').boundingBox()).toEqual(caption)
-    await page.mouse.move(350, 90)
+    // A click followed by a missed DOM leave must not pin the controls.
+    await page.mouse.click(160, 18)
+    await page.evaluate(() => { (window as any).nativeOver = false })
     await expect(bar.locator('.levels')).toBeVisible()
     await expect(controls.last()).toHaveCSS('opacity', '0')
     await expect(bar.locator('time')).toHaveText('01:13')

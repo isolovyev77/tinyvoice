@@ -94,6 +94,7 @@ export const native = {
   storage: () => invoke<Space>('storage'),
   remove: (lang: string) => invoke<Space>('remove_pack', { lang }),
   clearCache: () => invoke<Space>('clear_cache'),
+  meterHovered: () => invoke<boolean>('meter_hovered'),
   drag: () => invoke<void>('drag_meter'),
   install: (lang: string) => invoke<string[]>('install', { lang }),
 }

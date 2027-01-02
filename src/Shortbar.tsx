@@ -113,6 +113,25 @@ export function Meter({
   }, [active, state])
   const { text, seconds, holding } = active ? state : last.current
   const minimal = inline && holding
+  const track = Boolean(minimal && listening && !demo)
+  const [hovered, setHovered] = useState(false)
+  useEffect(() => {
+    if (!track) return
+    let stopped = false
+    let timer: number | undefined
+    async function sample() {
+      const inside = await native.meterHovered().catch(() => false)
+      if (stopped) return
+      setHovered(inside)
+      timer = window.setTimeout(sample, 80)
+    }
+    void sample()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+      setHovered(false)
+    }
+  }, [track])
   const language = state.lang || last.current.lang
   const languageLabel = useMemo(
     () => language && languageName(language, locale),
@@ -174,6 +193,8 @@ export function Meter({
       role="status"
       aria-label={status || undefined}
       data-holding={minimal || undefined}
+      data-demo={demo || undefined}
+      data-over={track && hovered || undefined}
       data-phase={state.phase}
       data-result={Boolean(!active && state.message)}
       data-copied={!active && state.message === 'copied'}

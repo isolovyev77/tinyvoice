@@ -630,11 +630,11 @@
   justify-self: end;
   background: #ffffff26;
 }
-.pill.compact[data-holding]:is(:hover, :focus-within) .icon {
+.pill.compact[data-holding]:is([data-over], [data-demo]:hover, :has(button:focus-visible)) .icon {
   opacity: 1;
   pointer-events: auto;
 }
-.pill.compact[data-holding]:is(:hover, :focus-within) .levels {
+.pill.compact[data-holding]:is([data-over], [data-demo]:hover, :has(button:focus-visible)) .levels {
   visibility: hidden;
 }
 .pill.compact[data-holding] .inline-caption {
