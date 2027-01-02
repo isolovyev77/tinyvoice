@@ -137,14 +137,14 @@ export function Meter({
   }, [text, size, status])
   const controls = (
     <>
-      {!minimal && <button
+      <button
         className="icon"
         aria-label={t.cancel}
         tabIndex={demo ? -1 : 0}
         onClick={() => !demo && native.toggle(true)}
       >
         <XIcon weight="bold" />
-      </button>}
+      </button>
       <Levels motion={motion} compact={compact} />
       {inline && (
         <div className="inline-caption" dir="auto" ref={caption}>
@@ -157,7 +157,7 @@ export function Meter({
           {languageFlag(language)}
         </span>
       )}
-      {!minimal && <button
+      <button
         className={'icon state-icon' + (listening ? '' : ' processing')}
         aria-label={listening ? t.stop : status}
         disabled={!listening}
@@ -166,7 +166,7 @@ export function Meter({
       >
         <StopIcon className="stop" weight="fill" />
         <WaveMark />
-      </button>}
+      </button>
     </>
   )
   return (

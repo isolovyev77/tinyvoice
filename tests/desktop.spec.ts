@@ -1411,7 +1411,7 @@ test('statistics fit all interface languages at the minimum window size', async 
   expect(failures).toEqual([])
 })
 
-test('top hold shows white levels and timer without buttons or flag', async ({ page }) => {
+test('top hold reveals controls on hover without moving timer or caption', async ({ page }) => {
   await desktop(page, '#meter')
   for (const height of [44, 65]) {
     await page.setViewportSize({ width: 328, height })
@@ -1422,7 +1422,24 @@ test('top hold shows white levels and timer without buttons or flag', async ({ p
         level: 0.7, text: 'GitHub и Microsoft', lang: 'ru', message: '' })
     })
     const bar = page.locator('.pill.compact')
-    await expect(bar.locator('button, .bar-flag')).toHaveCount(0)
+    await page.mouse.move(350, 90)
+    await expect(bar.locator('.bar-flag')).toHaveCount(0)
+    const controls = bar.locator('button')
+    await expect(controls).toHaveCount(2)
+    await expect(controls.first()).toHaveCSS('opacity', '0')
+    const timer = await bar.locator('time').boundingBox()
+    const caption = await bar.locator('.inline-caption').boundingBox()
+    await page.mouse.move(18, 18)
+    for (const control of await controls.all()) {
+      await expect(control).toHaveCSS('opacity', '1')
+      await control.click({ trial: true })
+    }
+    await expect(bar.locator('.levels')).toBeHidden()
+    expect(await bar.locator('time').boundingBox()).toEqual(timer)
+    expect(await bar.locator('.inline-caption').boundingBox()).toEqual(caption)
+    await page.mouse.move(350, 90)
+    await expect(bar.locator('.levels')).toBeVisible()
+    await expect(controls.last()).toHaveCSS('opacity', '0')
     await expect(bar.locator('time')).toHaveText('01:13')
     await expect(bar.locator('time')).toHaveCSS('font-size', '11px')
     await expect(bar.locator('.inline-caption')).toHaveCSS('font-size', '12px')

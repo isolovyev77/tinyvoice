@@ -615,6 +615,28 @@
   grid-template-columns: 48px minmax(0, 1fr) 48px;
   justify-items: center;
 }
+.pill.compact[data-holding] .levels,
+.pill.compact[data-holding] .icon {
+  grid-area: 1 / 1;
+}
+.pill.compact[data-holding] .icon {
+  justify-self: start;
+  width: 23px;
+  height: 23px;
+  opacity: 0;
+  pointer-events: none;
+}
+.pill.compact[data-holding] .state-icon {
+  justify-self: end;
+  background: #ffffff26;
+}
+.pill.compact[data-holding]:is(:hover, :focus-within) .icon {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pill.compact[data-holding]:is(:hover, :focus-within) .levels {
+  visibility: hidden;
+}
 .pill.compact[data-holding] .inline-caption {
   justify-self: stretch;
 }
